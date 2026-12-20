@@ -20,6 +20,7 @@ import { FlashNotice } from "@/components/shared/flash-notice";
 import { setFlash } from "@/lib/flash";
 import { canOpenPage } from "@/lib/staff-permissions";
 import { HelpButton } from "@/components/guidance/help-panel";
+import { UstadWidget } from "@/components/facility/ustad/ustad-widget";
 import {
   LayoutDashboard, Activity, Pill, CalendarDays, Users, MessageSquare,
   FilePlus2, LogOut, Search, Bell, Stethoscope, Lock, ClipboardList, Wallet,
@@ -236,6 +237,7 @@ export function FacilityShell({ children }: { children: React.ReactNode }) {
           </FacilityStatsContext.Provider>
         </main>
       </div>
+      <UstadWidget />
     </div>
   );
 }

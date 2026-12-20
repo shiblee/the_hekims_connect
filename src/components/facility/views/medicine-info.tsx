@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -95,6 +95,29 @@ export function MedicineInfoButton({ tagId, name, patientNotes = [], children, c
       </DialogContent>
     </Dialog>
   );
+}
+
+/**
+ * The same catalogue profile, inline (no dialog) — used by Ustad's chat. Calls onLoaded with
+ * whether a written profile exists, so the caller can phrase its message.
+ */
+export function MedicineProfileInline({ tagId, onLoaded }: { tagId: string; onLoaded?: (state: "profile" | "none" | "failed") => void }) {
+  const td = useTranslations("clinic.dossier");
+  const [data, setData] = useState<MedicineInfoData | null>(() => cache.get(tagId) ?? null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    const done = (d: MedicineInfoData) => { if (!alive) return; setData(d); onLoaded?.(d.profile ? "profile" : "none"); };
+    if (cache.has(tagId)) done(cache.get(tagId)!);
+    else api.get<MedicineInfoData>(`/api/facility/medications/${tagId}/info`)
+      .then((d) => { cache.set(tagId, d); done(d); })
+      .catch(() => { if (alive) { setFailed(true); onLoaded?.("failed"); } });
+    return () => { alive = false; };
+  }, [tagId]);
+  if (failed) return null;
+  if (!data) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> {td("mi_loading")}</p>;
+  if (!data.profile) return null;
+  return <InfoBody p={data.profile} />;
 }
 
 function Mark({ verified }: { verified: boolean }) {

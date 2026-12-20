@@ -75,6 +75,9 @@ export function requiredPermission(path: string, method: string): Need {
   const rw = (r: PermissionKey[], w: PermissionKey[]): Need => (read ? r : w);
   if (path.startsWith("/api/auth/")) return "allow";
   if (read && READ_LISTS.test(path)) return "allow";
+  // Ustad (the clinic assistant) and the medicine profiles it shows are catalogue reference — no patient data.
+  if (/^\/api\/facility\/ustad(\/|$)/.test(path)) return "allow";
+  if (read && R("/api/facility/medications/[^/]+/info").test(path)) return "allow";
   // A staff member's own profile: the route only ever touches the signed-in person's record.
   if (R("/api/facility/account").test(path)) return "allow";
   if (R("/api/facility/me").test(path)) return read ? "allow" : ["settings"];
