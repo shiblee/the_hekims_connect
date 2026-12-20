@@ -171,8 +171,8 @@ export function SiteFooter() {
                 </a>
               </li>
               <li>
-                <a href="tel:+919876543210" className="flex items-center gap-2 transition-colors hover:text-primary">
-                  <Phone className="h-4 w-4 text-primary shrink-0" /> +91 98765 43210
+                <a href="tel:+916388005488" className="flex items-center gap-2 transition-colors hover:text-primary">
+                  <Phone className="h-4 w-4 text-primary shrink-0" /> +91 6388-00-5488
                 </a>
               </li>
               <li className="flex items-center gap-2">

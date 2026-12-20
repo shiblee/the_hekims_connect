@@ -629,7 +629,7 @@ export async function seedDatabase() {
   const defaultSettings = [
     { category: "general", key: "portal_name", value: "The Hekim's Connect" },
     { category: "general", key: "support_email", value: "care@hekims.connect" },
-    { category: "general", key: "support_phone", value: "+91 98765 43210" },
+    { category: "general", key: "support_phone", value: "+91 6388-00-5488" },
     ...Object.entries(REPORT_DEFAULTS).filter(([k]) => k !== "portal_name").map(([key, value]) => ({ category: "report", key, value })),
     { category: "registration", key: "facility_registration_enabled", value: "true" },
     { category: "registration", key: "patient_registration_enabled", value: "true" },

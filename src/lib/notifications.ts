@@ -461,7 +461,7 @@ export const SAMPLE_VARS: Record<string, string> = {
   specializations: "Moalijat (General Medicine), Ilaj-bil-Tadbeer (Regimenal Therapy)",
   services_count: "8",
   support_email: "care@hekims.connect",
-  support_phone: "+91 98765 43210",
+  support_phone: "+91 6388-00-5488",
   year: String(new Date().getFullYear()),
   site_url: "https://thehekimsconnect.com",
   profile_setup_url: "https://thehekimsconnect.com/facility/profile-setup",
