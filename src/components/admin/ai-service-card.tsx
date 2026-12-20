@@ -82,7 +82,7 @@ export function AiServiceCard({ provider = "gemini" }: { provider?: keyof typeof
 
       <div className="grid gap-3 border-t border-input pt-4 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="space-y-1.5">
-          <FloatingField id={`${provider}Key`} type="password" autoComplete="off" label={s.configured ? `Replace API key (saved key ${s.keyHint})` : P.keyLabel} value={key} onChange={(e) => { setKey(e.target.value); setTest(null); }} />
+          <FloatingField id={`${provider}Key`} type="text" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" style={{ WebkitTextSecurity: "disc" } as React.CSSProperties} label={s.configured ? `Replace API key (saved key ${s.keyHint})` : P.keyLabel} value={key} onChange={(e) => { setKey(e.target.value); setTest(null); }} />
           <p className="text-xs text-muted-foreground">
             <KeyRound className="mb-0.5 mr-1 inline h-3 w-3" />
             {s.configured ? <>Stored encrypted; only the last 4 characters are ever shown.{s.updatedAt && ` Last changed ${formatDateTime(s.updatedAt)}.`}</> : P.where}

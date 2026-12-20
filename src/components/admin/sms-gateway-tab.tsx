@@ -79,7 +79,7 @@ export function SmsGatewayTab() {
 
       <div className="grid gap-3 border-t border-border pt-5 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="space-y-1.5">
-          <FloatingField id="smsKey" type="password" autoComplete="off" label={s.configured ? `Replace API key (saved key ${s.keyHint})` : "Renflair API key"} value={key} onChange={(e) => { setKey(e.target.value); setTest(null); }} />
+          <FloatingField id="smsKey" type="text" autoComplete="off" spellCheck={false} data-1p-ignore data-lpignore="true" style={{ WebkitTextSecurity: "disc" } as React.CSSProperties} label={s.configured ? `Replace API key (saved key ${s.keyHint})` : "Renflair API key"} value={key} onChange={(e) => { setKey(e.target.value); setTest(null); }} />
           <p className="text-xs text-muted-foreground">
             <KeyRound className="mb-0.5 mr-1 inline h-3 w-3" />
             {s.configured ? <>Stored encrypted; only the last 4 characters are ever shown.{s.updatedAt && ` Last changed ${formatDateTime(s.updatedAt)}.`}</> : "In the Renflair dashboard open SMS Gateway → API Key → Show → Copy Key, then paste it here."}
@@ -105,7 +105,7 @@ export function SmsGatewayTab() {
 
       <div className="space-y-1 border-t border-border pt-5 text-sm">
         <p className="font-medium">Last 30 days</p>
-        <p className="text-muted-foreground">{s.last30Days.sent} code{s.last30Days.sent === 1 ? "" : "s"} texted · {s.last30Days.failed} failed. Each send is listed in Notification History (number masked, code never stored there).</p>
+        <p className="text-muted-foreground">{s.last30Days.sent} code{s.last30Days.sent === 1 ? "" : "s"} texted · {s.last30Days.failed} failed (test sends not counted). Each send is listed in Notification History (number masked, code never stored there).</p>
         {s.lastFailure && <p className="text-xs text-destructive">Last failure {formatDateTime(s.lastFailure.createdAt)}: {s.lastFailure.error ?? "unknown reason"}</p>}
       </div>
 
