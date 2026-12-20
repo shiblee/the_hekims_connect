@@ -38,7 +38,6 @@ export async function POST(req: NextRequest) {
     const missing: string[] = [];
     if (!facilityName) missing.push("Facility Name");
     if (!facilityType) missing.push("Facility Type");
-    if (!hfrNumber) missing.push("HFR Number");
     if (!addressLine1) missing.push("Address");
     if (!city) missing.push("City");
     if (!state) missing.push("State");
@@ -77,7 +76,8 @@ export async function POST(req: NextRequest) {
         facilityName,
         registeredFacilityName: existing.registeredFacilityName ?? existing.facilityName,
         facilityType,
-        hfrNumber: hfrNumber.trim().toUpperCase(),
+        // Optional: an empty HFR number is stored as null (the column is unique, so never "").
+        hfrNumber: typeof hfrNumber === "string" && hfrNumber.trim() ? hfrNumber.trim().toUpperCase() : null,
         establishmentDate: establishmentDate ? new Date(establishmentDate) : null,
         addressLine1,
         addressLine2: addressLine2 || null,
@@ -150,7 +150,7 @@ export async function POST(req: NextRequest) {
           ...(await brandEmailVars(req)),
           facility_name: facility.facilityName,
           facility_type: facilityType,
-          hfr_number: String(hfrNumber).trim().toUpperCase(),
+          hfr_number: typeof hfrNumber === "string" && hfrNumber.trim() ? hfrNumber.trim().toUpperCase() : "Not added yet",
           address: addressParts.join(", "),
           trial_months: String(trialMonths),
           start_date: emailDate(subscriptionStart),

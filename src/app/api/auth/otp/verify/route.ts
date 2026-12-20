@@ -20,8 +20,9 @@ export async function POST(req: NextRequest) {
     }
 
     const otp = await db.otpCode.findFirst({
-      // Reset codes only work on the forgot-password screen (/api/auth/password/reset).
-      where: { identifier: contact, used: false, purpose: { not: "password_reset" } },
+      // Only sign-in codes. Reset, registration and front-desk phone codes have their own checks,
+      // so a newer one of those for the same contact can't shadow (or be used as) a sign-in code.
+      where: { identifier: contact, used: false, purpose: { in: ["login", "resend", "signup"] } },
       orderBy: { createdAt: "desc" },
     });
 

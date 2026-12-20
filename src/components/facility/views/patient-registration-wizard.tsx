@@ -28,8 +28,9 @@ import {
 import {
   Search, Loader2, UserPlus, PartyPopper, ChevronLeft, X, History, IdCard, User, Contact, QrCode,
   BriefcaseMedical, Plus, TriangleAlert, Leaf, Pill, PersonStanding, Accessibility,
-  Bookmark, ArrowRight, Save, RotateCw, ChevronRight,
+  Bookmark, ArrowRight, Save, RotateCw, ChevronRight, ShieldCheck, Check,
 } from "lucide-react";
+import { useInlineContactVerify, InlineVerifyBox } from "@/components/shared/inline-contact-verify";
 import QRCode from "qrcode";
 
 // 10-digit Indian mobile number, no leading 0/+91 — matches the backend's
@@ -159,6 +160,11 @@ export function PatientRegistrationWizard({ visitId, patientId }: { visitId?: st
   const [ageUnit, setAgeUnit] = useState(emptyFormFields.ageUnit);
   const [maritalStatus, setMaritalStatus] = useState(emptyFormFields.maritalStatus);
   const [phone, setPhone] = useState(emptyFormFields.phone);
+  // The mobile is confirmed with a texted code before a new patient is saved or the number changes;
+  // the saved number of an existing patient, or one a verified patient already uses, needs none.
+  const [originalPhone, setOriginalPhone] = useState("");
+  const [familyVerified, setFamilyVerified] = useState<string | null>(null);
+  const phoneIv = useInlineContactVerify(api, "/api/facility/patients/phone-otp/send", "/api/facility/patients/phone-otp/verify");
   const [emergencyContact, setEmergencyContact] = useState(emptyFormFields.emergencyContact);
   const [emergencyContactName, setEmergencyContactName] = useState(emptyFormFields.emergencyContactName);
   const [address, setAddress] = useState(emptyFormFields.address);
@@ -291,6 +297,7 @@ export function PatientRegistrationWizard({ visitId, patientId }: { visitId?: st
     setAgeUnit(nextAgeUnit);
     setMaritalStatus(nextMaritalStatus);
     setPhone(nextPhone);
+    setOriginalPhone(nextPhone);
     setEmergencyContact(nextEmergencyContact);
     setEmergencyContactName(nextEmergencyContactName);
     setAddress(nextAddress);
@@ -581,7 +588,7 @@ export function PatientRegistrationWizard({ visitId, patientId }: { visitId?: st
     setTitlePrefix(emptyFormFields.titlePrefix); setName(emptyFormFields.name);
     setRelationship(emptyFormFields.relationship); setGender(emptyFormFields.gender);
     setApproxAge(emptyFormFields.approxAge); setAgeUnit(emptyFormFields.ageUnit);
-    setMaritalStatus(emptyFormFields.maritalStatus); setPhone(emptyFormFields.phone);
+    setMaritalStatus(emptyFormFields.maritalStatus); setPhone(emptyFormFields.phone); setOriginalPhone(""); phoneIv.reset();
     setEmergencyContact(emptyFormFields.emergencyContact); setEmergencyContactName(emptyFormFields.emergencyContactName);
     setAddress(emptyFormFields.address);
     setCityState(defaults.city && defaults.state ? `${defaults.city}, ${defaults.state}` : "");
@@ -664,12 +671,27 @@ export function PatientRegistrationWizard({ visitId, patientId }: { visitId?: st
     setAgeUnit(age ? age.unit.charAt(0).toUpperCase() + age.unit.slice(1) : "Years");
     setMaritalStatus(c.maritalStatus || "");
     setPhone(c.phone || "");
+    setOriginalPhone(c.phone || "");
     setEmergencyContact(c.emergencyContact || "");
     setEmergencyContactName(c.emergencyContactName || "");
     setAddress(c.address || "");
     setCityState(c.city && c.state ? `${c.city}, ${c.state}` : "");
     setFieldErrors({});
   };
+
+  const phoneValid = PHONE_PATTERN.test(phone.trim());
+  const phoneUnchanged = !!originalPhone && phone.trim() === originalPhone;
+  const phoneIsFamily = familyVerified === phone.trim();
+  const phoneNeedsCode = phoneValid && !phoneUnchanged && !phoneIsFamily && phoneIv.stage !== "verified";
+  useEffect(() => {
+    const p = phone.trim();
+    if (!PHONE_PATTERN.test(p) || p === originalPhone) return;
+    let alive = true;
+    api.get<{ alreadyVerified: boolean }>(`/api/facility/patients/phone-otp?phone=${p}`)
+      .then((r) => { if (alive && r.alreadyVerified) setFamilyVerified(p); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [phone, originalPhone]);
 
   // Field-level messages sit under each field; this summary by the save
   // buttons says what's wrong and jumps straight to it.
@@ -683,6 +705,7 @@ export function PatientRegistrationWizard({ visitId, patientId }: { visitId?: st
     if (!name.trim()) errs.name = t("name_required");
     if (!phone.trim()) errs.phone = t("phone_required");
     else if (!PHONE_PATTERN.test(phone.trim())) errs.phone = t("valid_mobile");
+    else if (phoneNeedsCode) errs.phone = t("verify_phone_first");
     if (emergencyContact.trim() && !PHONE_PATTERN.test(emergencyContact.trim())) errs.emergencyContact = t("valid_mobile");
     setFieldErrors(errs);
     if (Object.keys(errs).length) { showFieldErrors(errs); return; }
@@ -798,6 +821,7 @@ export function PatientRegistrationWizard({ visitId, patientId }: { visitId?: st
     if (!name.trim()) errs.name = t("name_required");
     if (!phone.trim()) errs.phone = t("phone_required");
     else if (!PHONE_PATTERN.test(phone.trim())) errs.phone = t("valid_mobile");
+    else if (phoneNeedsCode) errs.phone = t("verify_phone_first");
     if (emergencyContact.trim() && !PHONE_PATTERN.test(emergencyContact.trim())) errs.emergencyContact = t("valid_mobile");
     setFieldErrors(errs);
     if (Object.keys(errs).length) { showFieldErrors(errs); return; }
@@ -1173,12 +1197,32 @@ export function PatientRegistrationWizard({ visitId, patientId }: { visitId?: st
                       <div>
                         <FloatingField
                           id="phone" label={t("f_phone")} value={phone}
-                          onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "").slice(0, 10)); clearFieldError("phone"); }}
+                          onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "").slice(0, 10)); clearFieldError("phone"); if (phoneIv.stage !== "idle") phoneIv.reset(); }}
                           error={!!fieldErrors.phone}
+                          disabled={phoneIv.stage === "verified"}
                           type="tel" inputMode="numeric" maxLength={10}
                           required
                         />
                         <FieldError message={fieldErrors.phone} />
+                        {phoneValid && (phoneUnchanged || phoneIsFamily) ? (
+                          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-primary"><Check className="h-3.5 w-3.5" /> {t(phoneUnchanged ? "phone_unchanged" : "phone_family_verified")}</p>
+                        ) : phoneValid && phoneIv.stage === "idle" ? (
+                          <div className="mt-1.5">
+                            <button
+                              type="button"
+                              onClick={() => { clearFieldError("phone"); phoneIv.send(phone.trim(), name.trim()); }}
+                              disabled={phoneIv.sending}
+                              className="text-sm font-medium text-primary hover:underline disabled:opacity-50 disabled:no-underline flex items-center gap-1.5"
+                            >
+                              {phoneIv.sending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+                              {t("phone_send_code")}
+                            </button>
+                            <p className="mt-0.5 text-xs text-muted-foreground">{t("phone_verify_hint")}</p>
+                            <InlineVerifyBox iv={phoneIv} contact={phone.trim()} name={name} />
+                          </div>
+                        ) : phoneValid ? (
+                          <InlineVerifyBox iv={phoneIv} contact={phone.trim()} name={name} />
+                        ) : null}
                       </div>
                       <div className="lg:col-span-2">
                         <FloatingField id="address" label={t("r_address")} value={address} onChange={(e) => setAddress(e.target.value)} required />

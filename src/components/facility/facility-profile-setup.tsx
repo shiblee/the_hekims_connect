@@ -300,8 +300,8 @@ export function FacilityProfileSetup() {
     if (i === 0) {
       if (!form.facilityName) errs.facilityName = t("e_name");
       if (!form.facilityType) errs.facilityType = t("e_type");
-      if (!form.hfrNumber) errs.hfrNumber = t("e_hfr");
-      else if (!HFR_PATTERN.test(form.hfrNumber)) errs.hfrNumber = t("e_hfr_format");
+      // HFR number is optional; if given it must be valid and not already used.
+      if (form.hfrNumber && !HFR_PATTERN.test(form.hfrNumber)) errs.hfrNumber = t("e_hfr_format");
       else if (hfrIsTaken) errs.hfrNumber = t("e_hfr_taken");
       if (form.establishmentDate && form.establishmentDate > currentMonth) errs.establishmentDate = t("e_future");
     } else if (i === 1) {
@@ -532,7 +532,7 @@ export function FacilityProfileSetup() {
                             <div>
                               <FloatingField
                                 id="hfrNumber"
-                                label={t("hfr")}
+                                label={t("hfr_optional")}
                                 icon={Hash}
                                 maxLength={12}
                                 error={!!fieldErrors.hfrNumber}

@@ -1,6 +1,7 @@
 import { randomBytes } from "crypto";
 import { logClinicEvent, changedFields } from "@/lib/clinic-audit";
 import { NextRequest, NextResponse } from "next/server";
+import { phoneVerifiedForClinic, VERIFY_PHONE_FIRST } from "@/lib/patient-phone-verify";
 import { visitStage } from "@/lib/visit-stage";
 import { signPass } from "@/lib/session-token";
 import { db } from "@/lib/db";
@@ -87,9 +88,9 @@ export async function GET(req: NextRequest) {
 }
 
 // Receptionist-facing walk-in registration — creates a new Patient directly (no
-// self-service signup/OTP flow). The phone is not pre-verified at this step;
-// the patient can later OTP-login with it like any self-service account, since
-// OTP login never reads `password` (see src/app/api/auth/otp/verify/route.ts).
+// self-service signup). The mobile must be confirmed first with a code texted to it
+// (/api/facility/patients/phone-otp), unless a verified patient already uses that number
+// (family members). The patient can later OTP-login with it like any self-service account.
 export async function POST(req: NextRequest) {
   const auth = await getAuthUser(req);
   if (!auth || auth.type !== "facility") {
@@ -110,6 +111,9 @@ export async function POST(req: NextRequest) {
   const trimmedPhone = String(phone || "").trim();
   if (!trimmedPhone || !PHONE_PATTERN.test(trimmedPhone)) {
     return NextResponse.json({ error: "Enter a valid mobile number" }, { status: 400 });
+  }
+  if (!(await phoneVerifiedForClinic(trimmedPhone, auth.id))) {
+    return NextResponse.json({ error: VERIFY_PHONE_FIRST, field: "phone" }, { status: 400 });
   }
   const trimmedEmail = String(email || "").trim();
   if (trimmedEmail && !isEmailLike(trimmedEmail)) {
@@ -147,6 +151,7 @@ export async function POST(req: NextRequest) {
       city: city || null,
       password: randomPassword,
       active: true,
+      verified: true, // the mobile was confirmed with a code (or is a verified family number)
     },
   });
   await logClinicEvent(req, auth, { action: "patient.registered", summary: `Registered ${created.patientCode} · ${created.name}`, entityType: "patient", entityId: created.id, entityLabel: `${created.patientCode} · ${created.name}` });

@@ -3,6 +3,7 @@ import { logClinicEvent, changedFields } from "@/lib/clinic-audit";
 import { db } from "@/lib/db";
 import { getAuthUser, fetchPatient } from "@/lib/api-auth";
 import { isEmailLike } from "@/lib/auth";
+import { phoneVerifiedForClinic, VERIFY_PHONE_FIRST } from "@/lib/patient-phone-verify";
 
 const PHONE_PATTERN = /^[6-9]\d{9}$/; // 10-digit Indian mobile number, no leading 0/+91
 
@@ -80,6 +81,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     // phone number nobody touched.
     if (trimmedPhone !== existing.phone && !PHONE_PATTERN.test(trimmedPhone)) {
       return NextResponse.json({ error: "Enter a valid 10-digit mobile number" }, { status: 400 });
+    }
+    // A new mobile is confirmed with a code first, same as at registration.
+    if (trimmedPhone !== existing.phone && !(await phoneVerifiedForClinic(trimmedPhone, auth.id))) {
+      return NextResponse.json({ error: VERIFY_PHONE_FIRST, field: "phone" }, { status: 400 });
     }
     data.phone = trimmedPhone;
   }
