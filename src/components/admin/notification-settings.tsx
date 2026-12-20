@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Loader2, Save, Mail, Send, FileText, History, CheckCircle2, XCircle, ArrowRight,
-  Eye, EyeOff,
+  Eye, EyeOff, MessageSquare,
 } from "lucide-react";
 import { toast } from "sonner";
 import { adminApi } from "@/lib/admin-api";
@@ -383,5 +383,6 @@ export function HistoryTab() {
 export const NOTIFICATION_TABS: { id: string; label: string; icon: typeof Mail }[] = [
   { id: "email-config", label: "Email Configuration", icon: Mail },
   { id: "email-templates", label: "Email Templates", icon: FileText },
+  { id: "sms-gateway", label: "SMS Gateway", icon: MessageSquare },
   { id: "notification-history", label: "Notification History", icon: History },
 ];

@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { screenCode } from "@/lib/otp-screen";
+import { codeDestination, deliverCode } from "@/lib/otp-screen";
 import { db } from "@/lib/db";
 import { verifyPassword, generateOtp, normalizeContact } from "@/lib/auth";
-import { sendTemplatedEmail } from "@/lib/notifications";
 import { getSetting } from "@/lib/settings";
 import { getClientIp, parseUserAgent } from "@/lib/request-info";
 
@@ -70,7 +69,8 @@ export async function POST(req: NextRequest) {
       await db.patient.update({ where: { id: patient.id }, data: { failedLoginAttempts: 0, lockedUntil: null } });
     }
 
-    const identifier = patient.email ?? patient.phone!;
+    // The code goes to what they typed (email, or phone by SMS) — see codeDestination for the SMS-off case.
+    const identifier = await codeDestination(normalizedContact, patient.email);
 
     const cooldownSeconds = parseInt(await getSetting("verification", "otp_resend_cooldown_seconds", "30"), 10);
     const lastOtp = await db.otpCode.findFirst({ where: { identifier, purpose: "login" }, orderBy: { createdAt: "desc" } });
@@ -93,21 +93,15 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    let delivered = false;
-    if (patient.email) {
-      const result = await sendTemplatedEmail({
-        templateKey: "patient_otp_verification",
-        to: patient.email,
-        vars: { patient_name: patient.name, otp: code, otp_validity: otpValidityMinutes, portal_name: portalName },
-        event: "otp_sent",
-      });
-      delivered = result.delivery === "sent";
-    }
-
-    const shown = await screenCode(!!patient.email, delivered, code);
+    const shown = await deliverCode({
+      to: identifier,
+      code,
+      event: "otp_sent",
+      email: { templateKey: "patient_otp_verification", vars: { patient_name: patient.name, otp_validity: otpValidityMinutes, portal_name: portalName } },
+    });
     if (shown.error) return NextResponse.json({ error: shown.error }, { status: 503 });
     return NextResponse.json({
-      message: patient.email ? "OTP sent to your registered email" : "OTP sent to your registered phone",
+      message: shown.channel === "email" ? "OTP sent to your registered email" : "OTP sent to your registered phone",
       needsOtp: true,
       contact: identifier,
       role: "patient",

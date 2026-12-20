@@ -20,7 +20,8 @@ export async function POST(req: NextRequest) {
     }
 
     const otp = await db.otpCode.findFirst({
-      where: { identifier: contact, used: false },
+      // Reset codes only work on the forgot-password screen (/api/auth/password/reset).
+      where: { identifier: contact, used: false, purpose: { not: "password_reset" } },
       orderBy: { createdAt: "desc" },
     });
 
@@ -49,6 +50,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid verification code" }, { status: 400 });
     }
 
+    let resolvedPatientId = otp.patientId;
     // A phone can match more than one Patient row (family members sharing a
     // mobile). The code was correct, but we don't yet know which profile to
     // log in as — ask the frontend to pick one, without consuming the OTP yet.
@@ -64,10 +66,10 @@ export async function POST(req: NextRequest) {
       if (selectable.length === 0) {
         return NextResponse.json({ error: "This account has been suspended. Contact support." }, { status: 403 });
       }
-      // Exactly one active match after all — fall through and complete login as them.
+      // Exactly one active match after all — complete login as them.
+      resolvedPatientId = selectable[0].id;
     }
 
-    let resolvedPatientId = otp.patientId;
     if (role === "patient" && !resolvedPatientId && chosenPatientId) {
       const chosen = await db.patient.findFirst({
         where: { id: chosenPatientId, OR: [{ email: otp.identifier }, { phone: otp.identifier }] },

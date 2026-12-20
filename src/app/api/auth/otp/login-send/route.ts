@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { screenCode } from "@/lib/otp-screen";
+import { codeDestination, deliverCode } from "@/lib/otp-screen";
 import { db } from "@/lib/db";
 import { generateOtp, normalizeContact } from "@/lib/auth";
-import { sendTemplatedEmail } from "@/lib/notifications";
 import { getSetting } from "@/lib/settings";
 
 /** Passwordless login: sends an OTP straight to an existing account, no password required. */
@@ -50,7 +49,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "This account has been suspended. Contact support." }, { status: 403 });
     }
 
-    const identifier = (user as { email: string | null; phone: string | null }).email ?? (user as { phone: string }).phone;
+    // The code goes to what they typed (email, or phone by SMS) — see codeDestination for the SMS-off case.
+    // A phone shared by several patients has no single email to fall back to, so it stays the phone.
+    const identifier = await codeDestination(normalizedContact, role === "patient" && patientMatches.length > 1 ? null : (user as { email: string | null }).email);
     const displayName = role === "facility"
       ? (user as { facilityName: string }).facilityName
       : (user as { name: string }).name;
@@ -77,25 +78,18 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const hasEmail = !!(user as { email: string | null }).email;
-    let delivered = false;
-    if (hasEmail) {
-      const portalName = await getSetting("general", "portal_name", "The Hekim's Connect");
-      const nameVar = role === "facility" ? "facility_name" : role === "staff" ? "staff_name" : "patient_name";
-      const templateKey = role === "facility" ? "facility_otp_verification" : role === "staff" ? "staff_otp_verification" : "patient_otp_verification";
-      const result = await sendTemplatedEmail({
-        templateKey,
-        to: identifier,
-        vars: { [nameVar]: displayName, otp: code, otp_validity: otpValidityMinutes, portal_name: portalName },
-        event: "otp_sent",
-      });
-      delivered = result.delivery === "sent";
-    }
-
-    const shown = await screenCode(hasEmail, delivered, code);
+    const portalName = await getSetting("general", "portal_name", "The Hekim's Connect");
+    const nameVar = role === "facility" ? "facility_name" : role === "staff" ? "staff_name" : "patient_name";
+    const templateKey = role === "facility" ? "facility_otp_verification" : role === "staff" ? "staff_otp_verification" : "patient_otp_verification";
+    const shown = await deliverCode({
+      to: identifier,
+      code,
+      event: "otp_sent",
+      email: { templateKey, vars: { [nameVar]: displayName, otp_validity: otpValidityMinutes, portal_name: portalName } },
+    });
     if (shown.error) return NextResponse.json({ error: shown.error }, { status: 503 });
     return NextResponse.json({
-      message: hasEmail ? "OTP sent to your registered email" : "OTP sent to your registered phone",
+      message: shown.channel === "email" ? "OTP sent to your registered email" : "OTP sent to your registered phone",
       contact: identifier,
       role,
       name: ambiguousPatient ? undefined : displayName,

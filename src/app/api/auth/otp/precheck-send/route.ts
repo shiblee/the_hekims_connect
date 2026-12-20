@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { screenCode } from "@/lib/otp-screen";
+import { deliverCode } from "@/lib/otp-screen";
 import { db } from "@/lib/db";
 import { generateOtp, normalizeContact } from "@/lib/auth";
-import { sendTemplatedEmail } from "@/lib/notifications";
 import { getSetting } from "@/lib/settings";
 import { findClinicContactClash, clinicClashMessage } from "@/lib/contact-rules";
 
@@ -59,24 +58,21 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    let delivered = false;
-    if (isEmail) {
-      const nameVar = role === "facility" ? "facility_name" : "patient_name";
-      const result = await sendTemplatedEmail({
+    const nameVar = role === "facility" ? "facility_name" : "patient_name";
+    const shown = await deliverCode({
+      to: normalizedContact,
+      code,
+      event: "otp_sent",
+      email: {
         templateKey: role === "facility" ? "facility_otp_verification" : "patient_otp_verification",
-        to: normalizedContact,
-        vars: { [nameVar]: (typeof name === "string" && name.trim()) || "there", otp: code, otp_validity: otpValidityMinutes, portal_name: portalName },
-        event: "otp_sent",
-      });
-      delivered = result.delivery === "sent";
-    }
-
-    const shown = await screenCode(isEmail, delivered, code);
+        vars: { [nameVar]: (typeof name === "string" && name.trim()) || "there", otp_validity: otpValidityMinutes, portal_name: portalName },
+      },
+    });
     if (shown.error) return NextResponse.json({ error: shown.error }, { status: 503 });
     return NextResponse.json({
       message: isEmail ? "Code sent to your email" : "Code sent to your phone",
       contact: normalizedContact,
-      // Omitted once a real email is delivered — the code must only be known to whoever reads that inbox.
+      // Omitted once a real email or SMS is delivered — the code must only be known to whoever holds that inbox or phone.
       devOtp: shown.devOtp,
     });
   } catch (e) {

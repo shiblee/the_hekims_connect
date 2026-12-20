@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { screenCode } from "@/lib/otp-screen";
+import { deliverCode } from "@/lib/otp-screen";
 import { db } from "@/lib/db";
 import { getAuthUser } from "@/lib/api-auth";
 import { generateOtp, normalizeContact } from "@/lib/auth";
-import { sendTemplatedEmail } from "@/lib/notifications";
 import { getSetting } from "@/lib/settings";
 import { findClinicContactClash, clinicClashMessage } from "@/lib/contact-rules";
 
@@ -48,26 +47,18 @@ export async function POST(req: NextRequest) {
     },
   });
 
-  let delivered = false;
-  if (isEmail) {
-    const result = await sendTemplatedEmail({
+  const shown = await deliverCode({
+    to: normalizedContact,
+    code,
+    event: "otp_sent",
+    email: {
       templateKey: "staff_otp_verification",
-      to: normalizedContact,
-      vars: {
-        staff_name: (typeof name === "string" && name.trim()) || "there",
-        otp: code,
-        otp_validity: otpValidityMinutes,
-        portal_name: portalName,
-      },
-      event: "otp_sent",
-    });
-    delivered = result.delivery === "sent";
-  }
-
-  const shown = await screenCode(isEmail, delivered, code);
+      vars: { staff_name: (typeof name === "string" && name.trim()) || "there", otp_validity: otpValidityMinutes, portal_name: portalName },
+    },
+  });
   if (shown.error) return NextResponse.json({ error: shown.error }, { status: 503 });
   return NextResponse.json({
-    message: isEmail ? "Code sent to the staff member's email" : "Code generated for the staff member's phone",
+    message: isEmail ? "Code sent to the staff member's email" : "Code sent to the staff member's phone",
     contact: normalizedContact,
     devOtp: shown.devOtp,
   });

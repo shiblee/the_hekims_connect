@@ -16,6 +16,7 @@ import { SupplementProfilesStatus } from "@/components/admin/supplement-profile-
 import { cn } from "@/lib/utils";
 import { VITALS_RANGE_FIELDS, type VitalsRangeField } from "@/lib/vitals-ranges";
 import { AiServiceCard } from "@/components/admin/ai-service-card";
+import { SmsGatewayTab } from "@/components/admin/sms-gateway-tab";
 import { GeminiUsageDashboard } from "@/components/admin/gemini-usage-dashboard";
 import { EmailConfigTab, TemplatesTab, HistoryTab, NOTIFICATION_TABS } from "@/components/admin/notification-settings";
 import { ALWAYS_TABS, GENERAL_GROUP, SETTINGS_TAB_LABELS, settingsTabsFrom, sortSettingsTabs, tabOf } from "@/lib/admin-settings-tabs";
@@ -283,6 +284,7 @@ export default function SettingsPage() {
             {notificationTab === "email-config" && <EmailConfigTab />}
             {notificationTab === "email-templates" && <TemplatesTab />}
             {notificationTab === "notification-history" && <HistoryTab />}
+            {notificationTab === "sms-gateway" && <SmsGatewayTab />}
           </div>
         ) : (
         // Slightly darker borders on this page (fields, switch tiles, dividers) for clarity.

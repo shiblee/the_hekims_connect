@@ -104,7 +104,7 @@ export function InlineVerifyBox({ iv, contact, name }: { iv: ReturnType<typeof u
             {t("demo_code")} <span className="font-semibold text-foreground tracking-wider">{iv.devOtp}</span>
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground">{t("code_sent")}</p>
+          <p className="text-xs text-muted-foreground">{t(contact.includes("@") ? "code_sent" : "code_sent_phone")}</p>
         )}
         <button
           type="button"

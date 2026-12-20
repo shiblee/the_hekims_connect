@@ -145,6 +145,10 @@ const validate = {
 const digitsOnly = (v: string) => v.replace(/\D/g, "").slice(0, 10);
 
 /** Drives the inline "Send Code" → OTP → "Verified" widget next to a contact field, before any account exists. */
+/** Where to look for the code: an email address gets it by email, a phone number by SMS. */
+const codeSentHint = (contact: string) =>
+  contact.includes("@") ? "We sent a 6-digit code — check your inbox." : "We sent a 6-digit code by SMS — check your phone.";
+
 function useInlineVerify(role: AuthRole) {
   const [stage, setStage] = useState<"idle" | "sent" | "verified">("idle");
   const [devOtp, setDevOtp] = useState("");
@@ -230,7 +234,7 @@ function InlineVerifyBox({ iv, contact, name, accent = "primary" }: { iv: Return
             Demo code (dev mode): <span className="font-semibold text-foreground tracking-wider">{iv.devOtp}</span>
           </p>
         ) : (
-          <p className="text-xs text-muted-foreground">We sent a 6-digit code — check your inbox.</p>
+          <p className="text-xs text-muted-foreground">{codeSentHint(contact)}</p>
         )}
         <button
           type="button"
@@ -589,7 +593,7 @@ function FacilityLogin() {
             </button>
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">We sent a 6-digit code — check your inbox.</p>
+          <p className="text-xs text-muted-foreground">{codeSentHint(otpContact)}</p>
         )}
         <button
           type="button"
@@ -670,6 +674,9 @@ function FacilityLogin() {
                   }
                 />
                 <FieldError message={errors.password} />
+                <div className="mt-1.5 flex justify-end">
+                  <button type="button" onClick={() => router.push("/forgot-password/facility")} className="text-xs text-primary hover:underline font-medium">Forgot password?</button>
+                </div>
               </div>
             )}
             <Button type="submit" disabled={otpStage === "form" ? loading : otpVerifying} className="w-full h-12 text-base bg-primary text-primary-foreground hover:bg-primary/90 mt-2">
@@ -1001,7 +1008,7 @@ function PatientLogin() {
             </button>
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">We sent a 6-digit code — check your inbox.</p>
+          <p className="text-xs text-muted-foreground">{codeSentHint(otpContact)}</p>
         )}
         <button
           type="button"
@@ -1082,6 +1089,9 @@ function PatientLogin() {
                   }
                 />
                 <FieldError message={errors.password} />
+                <div className="mt-1.5 flex justify-end">
+                  <button type="button" onClick={() => router.push("/forgot-password/patient")} className="text-xs text-primary hover:underline font-medium">Forgot password?</button>
+                </div>
               </div>
             )}
             <Button type="submit" disabled={otpStage === "form" ? loading : otpVerifying} className="w-full h-12 text-base bg-accent text-accent-foreground hover:bg-accent/90 mt-2">
@@ -1300,6 +1310,164 @@ function OtpPanel({ role, backLabel = "Different account", onBack }: { role: Aut
 }
 
 /** Standalone /verify/[role] route — kept for deep links; normal signup/login now verify inline. */
+/** Forgot password: a reset code to the email (by email) or phone (by SMS), then a new password. Staff have no password. */
+function ForgotPassword({ role }: { role: AuthRole }) {
+  const router = useRouter();
+  const loginPath = `/login/${role}`;
+  const [stage, setStage] = useState<"contact" | "reset">("contact");
+  const [contact, setContact] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [devCode, setDevCode] = useState("");
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setInterval(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(t);
+  }, [cooldown]);
+
+  const sendCode = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const err = validate.contact(contact);
+    if (err) { setErrors({ contact: err }); return; }
+    setBusy(true);
+    try {
+      const res = await api.post<{ contact: string; devOtp?: string }>("/api/auth/password/forgot", { contact, role });
+      setSentTo(res.contact);
+      setDevCode(res.devOtp ?? "");
+      setCode(res.devOtp ?? "");
+      setCooldown(30);
+      setErrors({});
+      setStage("reset");
+      toast.success(stage === "reset" ? "A fresh code has been sent" : "Reset code sent");
+    } catch (err: any) {
+      if (stage === "reset") toast.error(err.message || "Could not send the code");
+      else setErrors({ contact: err.message || "Could not send the code" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {
+      code: code.length !== 6 ? "Enter the 6-digit code" : "",
+      password: validate.password(password),
+    };
+    const active = Object.fromEntries(Object.entries(errs).filter(([, v]) => v));
+    if (Object.keys(active).length) { setErrors(active); return; }
+    setBusy(true);
+    try {
+      await api.post("/api/auth/password/reset", { contact: sentTo, role, code, password });
+      toast.success("Password changed — sign in with your new password.");
+      router.push(loginPath);
+    } catch (err: any) {
+      const msg = err.message || "Could not reset the password";
+      setErrors(/password/i.test(msg) ? { password: msg } : { code: msg });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <AuthLayout role={role}>
+      <div className="w-full max-w-md">
+        <div className="mb-6">
+          <h1 className="font-serif text-2xl font-bold flex items-center gap-2"><KeyRound className="h-6 w-6 text-primary" /> Forgot your password?</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            {stage === "contact"
+              ? `Enter the email or phone of your ${role === "facility" ? "clinic" : "patient"} account. We'll email or text you a code to set a new password.`
+              : <>Enter the code we sent to <b className="font-medium text-foreground">{sentTo}</b> and choose a new password.</>}
+          </p>
+        </div>
+
+        {stage === "contact" ? (
+          <form onSubmit={sendCode} className="space-y-5" noValidate>
+            <div>
+              <FloatingField id={`${role}-forgot-contact`} label="Email or phone" icon={Mail} error={!!errors.contact} value={contact} onChange={(e) => { setContact(e.target.value); setErrors({}); }} />
+              <FieldError message={errors.contact} />
+              {role === "facility" && <p className="text-xs text-muted-foreground mt-1.5">Staff don&apos;t have a password — sign in with a one-time code instead.</p>}
+            </div>
+            <Button type="submit" disabled={busy} className="w-full h-12 text-base bg-primary text-primary-foreground hover:bg-primary/90">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+              {busy ? "Sending code…" : "Send reset code"}
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={reset} className="space-y-5" noValidate>
+            <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                {devCode ? (
+                  <p className="text-xs text-muted-foreground">Demo code (dev mode): <span className="font-semibold text-foreground tracking-wider">{devCode}</span></p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">{codeSentHint(sentTo)}</p>
+                )}
+                <button type="button" onClick={() => sendCode()} disabled={cooldown > 0 || busy} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 disabled:opacity-50 shrink-0">
+                  <RefreshCw className="h-3 w-3" />
+                  {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend"}
+                </button>
+              </div>
+              <div className="flex justify-center py-1">
+                <InputOTP maxLength={6} value={code} onChange={(v) => { setCode(v); setErrors((er) => ({ ...er, code: "" })); }}>
+                  <InputOTPGroup>
+                    <InputOTPSlot index={0} className="h-10 w-9 text-sm" />
+                    <InputOTPSlot index={1} className="h-10 w-9 text-sm" />
+                    <InputOTPSlot index={2} className="h-10 w-9 text-sm" />
+                  </InputOTPGroup>
+                  <InputOTPSeparator />
+                  <InputOTPGroup>
+                    <InputOTPSlot index={3} className="h-10 w-9 text-sm" />
+                    <InputOTPSlot index={4} className="h-10 w-9 text-sm" />
+                    <InputOTPSlot index={5} className="h-10 w-9 text-sm" />
+                  </InputOTPGroup>
+                </InputOTP>
+              </div>
+              <FieldError message={errors.code} />
+            </div>
+            <div>
+              <FloatingField
+                id={`${role}-forgot-password`}
+                label="New password"
+                icon={Lock}
+                error={!!errors.password}
+                type={show ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => { setPassword(e.target.value); setErrors((er) => ({ ...er, password: "" })); }}
+                endAdornment={
+                  <button type="button" onClick={() => setShow((v) => !v)} className="absolute end-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+                    {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                }
+              />
+              <FieldError message={errors.password} />
+              <PasswordRequirements value={password} />
+            </div>
+            <Button type="submit" disabled={busy} className="w-full h-12 text-base bg-primary text-primary-foreground hover:bg-primary/90">
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />}
+              {busy ? "Saving…" : "Set new password"}
+            </Button>
+          </form>
+        )}
+
+        <div className="flex items-center justify-between mt-5 text-sm">
+          {stage === "reset" ? (
+            <button type="button" onClick={() => { setStage("contact"); setCode(""); setErrors({}); }} className="text-muted-foreground hover:text-foreground flex items-center gap-1">
+              <ArrowLeft className="h-4 w-4" /> Different email or phone
+            </button>
+          ) : <span />}
+          <button type="button" onClick={() => router.push(loginPath)} className="text-primary hover:underline font-medium">Back to sign in</button>
+        </div>
+      </div>
+    </AuthLayout>
+  );
+}
+
 function VerifyOtp({ role }: { role: AuthRole }) {
   const router = useRouter();
   const setOtpPending = useAppStore((s) => s.setOtpPending);
@@ -1311,4 +1479,4 @@ function VerifyOtp({ role }: { role: AuthRole }) {
   );
 }
 
-export { FacilitySignup, FacilityLogin, PatientSignup, PatientLogin, VerifyOtp };
+export { FacilitySignup, FacilityLogin, PatientSignup, PatientLogin, VerifyOtp, ForgotPassword };
