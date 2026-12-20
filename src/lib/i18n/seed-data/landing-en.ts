@@ -153,7 +153,7 @@ export const LANDING_EN_STRINGS: SeedString[] = [
   { key: "site_footer.link_privacy_policy", group: "site_footer", sourceText: "Privacy Policy" },
   { key: "site_footer.link_terms", group: "site_footer", sourceText: "Terms & Conditions" },
   { key: "site_footer.link_sitemap", group: "site_footer", sourceText: "Sitemap" },
-  { key: "site_footer.contact_address", group: "site_footer", sourceText: "E-379/380, Motijheel Colony, Aishbagh, Lucknow" },
+  { key: "site_footer.contact_address", group: "site_footer", sourceText: "E-379/380, Motijheel Colony, Aishbagh, Lucknow 226004" },
   { key: "site_footer.we_accept", group: "site_footer", sourceText: "We accept" },
   { key: "site_footer.coming_soon", group: "site_footer", description: "Tooltip on app store badges", sourceText: "Coming soon" },
   { key: "site_footer.copyright", group: "site_footer", description: "{year} = current year", sourceText: "© {year} The Hekim's Connect. All rights reserved." },
